@@ -84,10 +84,7 @@ import {
 	withMutex,
 	WithRequired,
 } from "./utils.js";
-import {
-	RATE_LIMIT_WAIT_MAX_RETRIES,
-	runWithRateLimitWait,
-} from "./rateLimitWait.js";
+import { runWithRateLimitWait } from "./rateLimitWait.js";
 
 export interface Candidate {
 	name: string;
@@ -161,6 +158,7 @@ export async function findOnOtherSites(
 		.onConflict("name")
 		.ignore();
 
+	const { rateLimitMaxWaits } = getRuntimeConfig(options?.configOverride);
 	const searcheeLog = getLogString(searchee, chalk.bold.white);
 	const search = () =>
 		searchTorznab(
@@ -173,6 +171,7 @@ export async function findOnOtherSites(
 		);
 	const response = waitForRateLimit
 		? await runWithRateLimitWait(search, () => cachedSearch.rateLimitWait, {
+				maxWaits: rateLimitMaxWaits,
 				sleep: wait,
 				now: Date.now,
 				log: {
@@ -184,7 +183,7 @@ export async function findOnOtherSites(
 					exhausted: (w) =>
 						logger.warn({
 							label: searchee.label,
-							message: `${progress}Still rate limited on ${w.names.join(", ")} after ${RATE_LIMIT_WAIT_MAX_RETRIES} waits, skipping ${searcheeLog}`,
+							message: `${progress}Still rate limited on ${w.names.join(", ")} after ${rateLimitMaxWaits} waits, skipping ${searcheeLog}`,
 						}),
 				},
 			})

@@ -971,6 +971,7 @@ async function getAndLogIndexers(
 		excludeOlder,
 		seasonFromEpisodes,
 		searchLimit,
+		rateLimitMaxWait,
 	} = getRuntimeConfig(options?.configOverride);
 	cachedSearch.rateLimitWait = undefined;
 	const searcheeLog = getLogString(searchee, chalk.bold.white);
@@ -1128,12 +1129,13 @@ async function getAndLogIndexers(
 						retryAfter: i.retryAfter,
 					})),
 				Date.now(),
+				rateLimitMaxWait,
 			);
 			if (wait) cachedSearch.rateLimitWait = wait;
 			if (tooLong) {
 				logger.verbose({
 					label: searchee.label,
-					message: `${progress}Not waiting for rate limited indexer ${tooLong.names.join(", ")} until ${humanReadableDate(tooLong.until)}, it is too far away, skipping ${searcheeLog}`,
+					message: `${progress}Not waiting for rate limited indexer ${tooLong.names.join(", ")} until ${humanReadableDate(tooLong.until)}, it is further than rateLimitMaxWait, skipping ${searcheeLog}`,
 				});
 			}
 		}

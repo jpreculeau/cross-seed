@@ -5,12 +5,8 @@
  * Kept free of db/config imports so it can be unit tested with fake sleeps.
  */
 
-/** Never wait longer than this for one retryAfter, keep skipping instead. */
-export const RATE_LIMIT_WAIT_MAX_MS = 3 * 60 * 60 * 1000;
 /** Added to the retryAfter so the indexer is really enabled again. */
 export const RATE_LIMIT_WAIT_MARGIN_MS = 5000;
-/** Waits per item before giving up and skipping it (no endless loop). */
-export const RATE_LIMIT_WAIT_MAX_RETRIES = 5;
 
 export interface RateLimitWait {
 	until: number;
@@ -18,6 +14,8 @@ export interface RateLimitWait {
 }
 
 export interface RateLimitWaitDeps {
+	/** Waits per item before giving up and skipping it (no endless loop) */
+	maxWaits: number;
 	sleep: (ms: number) => Promise<void>;
 	now: () => number;
 	log: {
@@ -28,12 +26,13 @@ export interface RateLimitWaitDeps {
 
 /**
  * @param paused indexers snoozed for a rate limit that would otherwise search
+ * @param maxWaitMs never wait longer than this for one retryAfter
  * @returns the wait to do, or tooLong when the nearest retryAfter is past max
  */
 export function pickRateLimitWait(
 	paused: { name: string; retryAfter: number }[],
 	now: number,
-	maxWaitMs = RATE_LIMIT_WAIT_MAX_MS,
+	maxWaitMs: number,
 ): { wait?: RateLimitWait; tooLong?: RateLimitWait } {
 	const future = paused.filter((i) => i.retryAfter > now);
 	if (!future.length) return {};
@@ -49,7 +48,7 @@ export function pickRateLimitWait(
 
 /**
  * Run an item; while it reports a rate limit wait, sleep and run it again,
- * at most RATE_LIMIT_WAIT_MAX_RETRIES times.
+ * at most deps.maxWaits times.
  */
 export async function runWithRateLimitWait<T>(
 	run: () => Promise<T>,
@@ -60,7 +59,7 @@ export async function runWithRateLimitWait<T>(
 		const result = await run();
 		const wait = getWait();
 		if (!wait) return result;
-		if (attempt >= RATE_LIMIT_WAIT_MAX_RETRIES) {
+		if (attempt >= deps.maxWaits) {
 			deps.log.exhausted(wait);
 			return result;
 		}

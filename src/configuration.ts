@@ -58,6 +58,8 @@ export interface FileConfig {
 	searchTimeout?: string;
 	searchLimit?: number;
 	waitForRateLimit?: boolean;
+	rateLimitMaxWait?: string;
+	rateLimitMaxWaits?: number;
 	blockList?: string[];
 	apiKey?: string;
 	sonarr?: string[];

@@ -39,6 +39,8 @@ export interface RuntimeConfig {
 	searchTimeout?: number;
 	searchLimit?: number;
 	waitForRateLimit: boolean;
+	rateLimitMaxWait: number;
+	rateLimitMaxWaits: number;
 	blockList: string[];
 	apiKey?: string;
 	sonarr: string[];

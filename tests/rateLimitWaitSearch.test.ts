@@ -52,6 +52,8 @@ async function createEnv() {
 			includeSingleEpisodes: true,
 			includeNonVideos: false,
 			waitForRateLimit: false,
+			rateLimitMaxWait: 3 * 60 * 60 * 1000,
+			rateLimitMaxWaits: 5,
 			...config,
 		} as RuntimeConfig);
 	return { db, Label, IndexerStatus, pipeline, configure };
@@ -170,6 +172,54 @@ describe("waitForRateLimit in the bulk search", () => {
 			new Set(),
 		);
 		expect(waitMock).not.toHaveBeenCalled();
+		expect(fetchMock).not.toHaveBeenCalled();
+	});
+
+	it("waits for a 6 hour pause when rateLimitMaxWait is 7 hours", async () => {
+		await setIndexer(
+			env.IndexerStatus.RATE_LIMITED,
+			Date.now() + 6 * 60 * 60 * 1000,
+		);
+		env.configure({
+			waitForRateLimit: true,
+			rateLimitMaxWait: 7 * 60 * 60 * 1000,
+		});
+		sleepEndsPause();
+		await env.pipeline.findMatchesBatch(
+			[searchee("Six.Show.S01E01")],
+			new Set(),
+		);
+		expect(waitMock).toHaveBeenCalledTimes(1);
+		expect(waitMock.mock.calls[0][0]).toBeGreaterThan(6 * 60 * 60 * 1000);
+		expect(fetchMock).toHaveBeenCalledTimes(1);
+	});
+
+	it("skips a 6 hour pause when rateLimitMaxWait is 3 hours", async () => {
+		await setIndexer(
+			env.IndexerStatus.RATE_LIMITED,
+			Date.now() + 6 * 60 * 60 * 1000,
+		);
+		env.configure({
+			waitForRateLimit: true,
+			rateLimitMaxWait: 3 * 60 * 60 * 1000,
+		});
+		await env.pipeline.findMatchesBatch(
+			[searchee("Skip.Show.S01E01")],
+			new Set(),
+		);
+		expect(waitMock).not.toHaveBeenCalled();
+		expect(fetchMock).not.toHaveBeenCalled();
+	});
+
+	it("stops after rateLimitMaxWaits waits on one item", async () => {
+		await setIndexer(env.IndexerStatus.RATE_LIMITED, Date.now() + 60_000);
+		env.configure({ waitForRateLimit: true, rateLimitMaxWaits: 2 });
+		// the pause never ends
+		await env.pipeline.findMatchesBatch(
+			[searchee("Stuck.Show.S01E01")],
+			new Set(),
+		);
+		expect(waitMock).toHaveBeenCalledTimes(2);
 		expect(fetchMock).not.toHaveBeenCalled();
 	});
 

@@ -395,9 +395,9 @@ module.exports = {
 	/**
 	 * When an indexer answers with a rate limit (HTTP 429) it is paused, and
 	 * by default every item that only it could search is skipped until it is
-	 * back. Set to true to instead wait (up to 3 hours, 5 times per item) for
-	 * the pause to end and then search the same item, so a long batch is not
-	 * cut short by a single rate limit.
+	 * back. Set to true to instead wait for the pause to end (see
+	 * "rateLimitMaxWait" and "rateLimitMaxWaits" below) and then search the
+	 * same item, so a long batch is not cut short by a single rate limit.
 	 *
 	 * The item whose request received the rate limit (HTTP 429) is not
 	 * searched again in this pass, it has no search timestamp and is searched
@@ -409,6 +409,31 @@ module.exports = {
 	 * Default: false.
 	 */
 	waitForRateLimit: false,
+
+	/**
+	 * Only used with "waitForRateLimit". The longest pause of a rate limited
+	 * indexer to wait for. If the indexer asked for a longer pause (e.g. a
+	 * Retry-After of 6 hours), the items it could search are skipped as when
+	 * "waitForRateLimit" is off. Must be greater than zero and at most
+	 * 24 hours.
+	 *
+	 * Examples:
+	 * "3 hours"
+	 * "7 hours"
+	 *
+	 * Default: "3 hours".
+	 */
+	rateLimitMaxWait: "3 hours",
+
+	/**
+	 * Only used with "waitForRateLimit". The maximum number of times to wait
+	 * for rate limited indexers before skipping one item, so that an indexer
+	 * that keeps answering with rate limits cannot block the search forever.
+	 * Must be an integer of at least 1.
+	 *
+	 * Default: 5.
+	 */
+	rateLimitMaxWaits: 5,
 
 	/**
 	 * Ignore torrents or data containing these properties:

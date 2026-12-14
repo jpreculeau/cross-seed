@@ -32,6 +32,10 @@ const ZodErrorMessages = {
 	vercel: "format does not follow vercel's `ms` style ( https://github.com/vercel/ms#examples )",
 	emptyString:
 		"cannot have an empty string. If you want to unset it, use null or undefined.",
+	rateLimitMaxWait:
+		"rateLimitMaxWait must be a duration greater than zero, e.g. '3 hours'.",
+	rateLimitMaxWaitMax: "rateLimitMaxWait must be at most 24 hours.",
+	rateLimitMaxWaits: "rateLimitMaxWaits must be an integer of at least 1.",
 	delayNegative: "delay is in seconds, you can't travel back in time.",
 	delayUnsupported: `delay must be 30 seconds to 1 hour.${NEWLINE_INDENT}To even out search loads please see the following documentation:${NEWLINE_INDENT}(https://www.cross-seed.org/docs/basics/options#delay)`,
 	rssCadenceUnsupported: "rssCadence must be 10-120 minutes",
@@ -341,6 +345,26 @@ export function isChildPath(childPath: string, parentDirs: string[]): boolean {
  * each are named after what they are intended to validate
  */
 
+export const RATE_LIMIT_MAX_WAIT_SCHEMA = z
+	.string()
+	.min(1, ZodErrorMessages.emptyString)
+	.transform(transformDurationString)
+	.refine((v) => isNaN(v) || v > 0, ZodErrorMessages.rateLimitMaxWait)
+	// setTimeout cannot sleep longer than 2^31-1 ms, 24 hours is plenty
+	.refine(
+		(v) => isNaN(v) || v <= ms("24 hours"),
+		ZodErrorMessages.rateLimitMaxWaitMax,
+	)
+	.nullish()
+	.transform((v) => v ?? ms("3 hours"));
+
+export const RATE_LIMIT_MAX_WAITS_SCHEMA = z
+	.number()
+	.int(ZodErrorMessages.rateLimitMaxWaits)
+	.gte(1, ZodErrorMessages.rateLimitMaxWaits)
+	.nullish()
+	.transform((v) => v ?? 5);
+
 export const VALIDATION_SCHEMA = z
 	.object({
 		delay: z
@@ -527,6 +551,8 @@ export const VALIDATION_SCHEMA = z
 			.boolean()
 			.nullish()
 			.transform((v) => (typeof v === "boolean" ? v : false)),
+		rateLimitMaxWait: RATE_LIMIT_MAX_WAIT_SCHEMA,
+		rateLimitMaxWaits: RATE_LIMIT_MAX_WAITS_SCHEMA,
 		verbose: z.boolean(),
 		torrents: z.array(z.string()).optional(),
 		blockList: z.array(z.string()).nullish().transform(transformBlocklist),
