@@ -80,9 +80,14 @@ import {
 	notExists,
 	reduceAsync,
 	stripExtension,
+	wait,
 	withMutex,
 	WithRequired,
 } from "./utils.js";
+import {
+	RATE_LIMIT_WAIT_MAX_RETRIES,
+	runWithRateLimitWait,
+} from "./rateLimitWait.js";
 
 export interface Candidate {
 	name: string;
@@ -140,12 +145,14 @@ async function assessCandidates(
 	);
 }
 
-async function findOnOtherSites(
+/** Exported for tests. */
+export async function findOnOtherSites(
 	searchee: SearcheeWithLabel,
 	infoHashesToExclude: Set<string>,
 	indexerSearchCount: Map<number, number>,
 	cachedSearch: CachedSearch,
 	progress: string,
+	waitForRateLimit: boolean,
 	options?: { configOverride: Partial<RuntimeConfig> },
 ): Promise<FoundOnOtherSites> {
 	// make sure searchee is in database
@@ -154,13 +161,34 @@ async function findOnOtherSites(
 		.onConflict("name")
 		.ignore();
 
-	const response = await searchTorznab(
-		searchee,
-		indexerSearchCount,
-		cachedSearch,
-		progress,
-		options,
-	);
+	const searcheeLog = getLogString(searchee, chalk.bold.white);
+	const search = () =>
+		searchTorznab(
+			searchee,
+			indexerSearchCount,
+			cachedSearch,
+			progress,
+			waitForRateLimit,
+			options,
+		);
+	const response = waitForRateLimit
+		? await runWithRateLimitWait(search, () => cachedSearch.rateLimitWait, {
+				sleep: wait,
+				now: Date.now,
+				log: {
+					waiting: (w, sleepMs) =>
+						logger.info({
+							label: searchee.label,
+							message: `${progress}Waiting for rate limited indexer ${w.names.join(", ")} until ${humanReadableDate(w.until)} (sleeping ${Math.round(sleepMs / 1000)}s) before searching ${searcheeLog}`,
+						}),
+					exhausted: (w) =>
+						logger.warn({
+							label: searchee.label,
+							message: `${progress}Still rate limited on ${w.names.join(", ")} after ${RATE_LIMIT_WAIT_MAX_RETRIES} waits, skipping ${searcheeLog}`,
+						}),
+				},
+			})
+		: await search();
 	const cachedIndexers = cachedSearch.indexerCandidates.length;
 	const searchedIndexers = response.length - cachedIndexers;
 	cachedSearch.indexerCandidates = response;
@@ -224,12 +252,15 @@ async function findOnOtherSites(
 	return { searchedIndexers, matches: matches.length };
 }
 
-async function findMatchesBatch(
+/** Exported for tests. */
+export async function findMatchesBatch(
 	searchees: SearcheeWithLabel[],
 	infoHashesToExclude: Set<string>,
 	options?: { configOverride: Partial<RuntimeConfig> },
 ) {
-	const { searchLimit } = getRuntimeConfig(options?.configOverride);
+	const { searchLimit, waitForRateLimit } = getRuntimeConfig(
+		options?.configOverride,
+	);
 
 	const indexerSearchCount = new Map<number, number>();
 	let totalFound = 0;
@@ -248,6 +279,7 @@ async function findMatchesBatch(
 				indexerSearchCount,
 				cachedSearch,
 				progress,
+				waitForRateLimit,
 				options,
 			);
 			totalFound += matches;
@@ -365,6 +397,7 @@ export async function searchForLocalTorrentByCriteria(
 				indexerSearchCount,
 				cachedSearch,
 				progress,
+				false, // webhook searches keep skipping rate limited indexers
 				options,
 			);
 			totalFound += matches;

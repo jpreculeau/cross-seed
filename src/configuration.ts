@@ -57,6 +57,7 @@ export interface FileConfig {
 	snatchTimeout?: string;
 	searchTimeout?: string;
 	searchLimit?: number;
+	waitForRateLimit?: boolean;
 	blockList?: string[];
 	apiKey?: string;
 	sonarr?: string[];

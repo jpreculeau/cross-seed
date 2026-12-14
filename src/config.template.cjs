@@ -393,6 +393,24 @@ module.exports = {
 	searchLimit: 400,
 
 	/**
+	 * When an indexer answers with a rate limit (HTTP 429) it is paused, and
+	 * by default every item that only it could search is skipped until it is
+	 * back. Set to true to instead wait (up to 3 hours, 5 times per item) for
+	 * the pause to end and then search the same item, so a long batch is not
+	 * cut short by a single rate limit.
+	 *
+	 * The item whose request received the rate limit (HTTP 429) is not
+	 * searched again in this pass, it has no search timestamp and is searched
+	 * in the next pass. Only the following items wait.
+	 *
+	 * Only applies to bulk searches (the "search" command and the scheduled
+	 * search job). Webhook searches keep skipping rate limited indexers.
+	 *
+	 * Default: false.
+	 */
+	waitForRateLimit: false,
+
+	/**
 	 * Ignore torrents or data containing these properties:
 	 * https://www.cross-seed.org/docs/basics/options#blocklist
 	 */

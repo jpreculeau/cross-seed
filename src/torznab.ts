@@ -59,6 +59,7 @@ import {
 	stripExtension,
 	wait,
 } from "./utils.js";
+import { pickRateLimitWait, type RateLimitWait } from "./rateLimitWait.js";
 
 export interface IdSearchParams {
 	tvdbid?: string;
@@ -128,6 +129,8 @@ export type CachedSearch = {
 	indexerCandidates: IndexerCandidates[];
 	lastSearch: number;
 	ids?: ExternalIds;
+	/** Set when an item was skipped only because indexers are rate limited */
+	rateLimitWait?: RateLimitWait;
 };
 
 function parseTorznabResults(
@@ -540,6 +543,7 @@ export async function searchTorznab(
 	indexerSearchCount: Map<number, number>,
 	cachedSearch: CachedSearch,
 	progress: string,
+	waitForRateLimit: boolean,
 	options?: { configOverride: Partial<RuntimeConfig> },
 ): Promise<IndexerCandidates[]> {
 	const { torznab } = getRuntimeConfig();
@@ -558,6 +562,7 @@ export async function searchTorznab(
 		cachedSearch,
 		mediaType,
 		progress,
+		waitForRateLimit,
 		options,
 	);
 	const indexerCandidates = await makeRequests(
@@ -957,6 +962,7 @@ async function getAndLogIndexers(
 	cachedSearch: CachedSearch,
 	mediaType: MediaType,
 	progress: string,
+	waitForRateLimit: boolean,
 	options?: { configOverride: Partial<RuntimeConfig> },
 ): Promise<{ indexersToSearch: Indexer[]; parsedMedia?: ParsedMedia }> {
 	const {
@@ -966,6 +972,7 @@ async function getAndLogIndexers(
 		seasonFromEpisodes,
 		searchLimit,
 	} = getRuntimeConfig(options?.configOverride);
+	cachedSearch.rateLimitWait = undefined;
 	const searcheeLog = getLogString(searchee, chalk.bold.white);
 	const mediaTypeLog = chalk.white(mediaType.toUpperCase());
 
@@ -1106,7 +1113,31 @@ async function getAndLogIndexers(
 		const reasonStr = filteringCauses.length
 			? ` (filtered by ${formatAsList(filteringCauses, { sort: true })})`
 			: "";
-		logger.info({
+		if (waitForRateLimit) {
+			const { wait, tooLong } = pickRateLimitWait(
+				disabledIndexers
+					.filter(
+						(i) =>
+							i.status === IndexerStatus.RATE_LIMITED &&
+							(!searchLimit ||
+								(indexerSearchCount.get(i.id) ?? 0) <
+									searchLimit),
+					)
+					.map((i) => ({
+						name: i.name ?? i.url,
+						retryAfter: i.retryAfter,
+					})),
+				Date.now(),
+			);
+			if (wait) cachedSearch.rateLimitWait = wait;
+			if (tooLong) {
+				logger.verbose({
+					label: searchee.label,
+					message: `${progress}Not waiting for rate limited indexer ${tooLong.names.join(", ")} until ${humanReadableDate(tooLong.until)}, it is too far away, skipping ${searcheeLog}`,
+				});
+			}
+		}
+		logger[cachedSearch.rateLimitWait ? "verbose" : "info"]({
 			label: searchee.label,
 			message: `${progress}Skipped searching on indexers for ${searcheeLog}${reasonStr} | MediaType: ${mediaTypeLog} | IDs: N/A`,
 		});

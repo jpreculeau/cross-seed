@@ -523,6 +523,10 @@ export const VALIDATION_SCHEMA = z
 			.transform(transformDurationString)
 			.nullish(),
 		searchLimit: z.number().nonnegative().nullish(),
+		waitForRateLimit: z
+			.boolean()
+			.nullish()
+			.transform((v) => (typeof v === "boolean" ? v : false)),
 		verbose: z.boolean(),
 		torrents: z.array(z.string()).optional(),
 		blockList: z.array(z.string()).nullish().transform(transformBlocklist),

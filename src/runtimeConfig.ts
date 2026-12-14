@@ -38,6 +38,7 @@ export interface RuntimeConfig {
 	snatchTimeout?: number;
 	searchTimeout?: number;
 	searchLimit?: number;
+	waitForRateLimit: boolean;
 	blockList: string[];
 	apiKey?: string;
 	sonarr: string[];

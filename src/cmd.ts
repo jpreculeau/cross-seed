@@ -267,6 +267,15 @@ function createCommandWithSharedOptions(name: string, description: string) {
 			fallback(fileConfig.searchLimit, 0),
 		)
 		.option(
+			"--wait-for-rate-limit",
+			"Wait for rate limited indexers to recover instead of skipping items",
+			fallback(fileConfig.waitForRateLimit, false),
+		)
+		.option(
+			"--no-wait-for-rate-limit",
+			"Skip items when indexers are rate limited instead of waiting",
+		)
+		.option(
 			"--block-list <strings...>",
 			"The infohashes and/or strings in torrent name to block from cross-seed",
 			// @ts-expect-error commander supports non-string defaults
